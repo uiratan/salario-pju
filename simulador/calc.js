@@ -208,7 +208,7 @@ function deducaoDependentes(perfil, ir) {
 
 // perfil: aqTitulo, aqTreinamento (múltiplos do VR), funpresp (%), limitarAoTeto, dependentes,
 // pensao { tipo: "nenhuma" | "sm" | "fixo", quantidade, valor }, auxilioAlimentacao,
-// descontosFixos [{ nome, valor, ate: "AAAA-MM" opcional }]
+// descontosFixos [{ nome, valor, ate: "AAAA-MM" opcional }], descontosMes [{ nome, valor, mes: "AAAA-MM" }]
 // correcoes: { previdencia, ir } em % ao ano sobre os parâmetros de 2026
 function contracheque(opcoes) {
   var perfil = opcoes.perfil;
@@ -226,16 +226,21 @@ function contracheque(opcoes) {
     { rubrica: "AQ treinamento", valor: r.aqTreinamento },
     { rubrica: "Auxílio-alimentação", valor: auxilio },
   ];
-  var debitos = [
-    { rubrica: "Contribuição RPPS", valor: c.rpps },
-    { rubrica: "Funpresp-Jud", valor: c.funpresp },
-    { rubrica: "Pensão alimentícia", valor: pensao },
-    { rubrica: "Imposto de renda", valor: cIr },
-  ];
+  var debitos = [];
   (perfil.descontosFixos || []).forEach(function (d) {
     if (d.ate && ymParaIndice(opcoes.ym) > ymParaIndice(d.ate)) return;
     debitos.push({ rubrica: d.nome || "Desconto", valor: Number(d.valor) || 0 });
   });
+  (perfil.descontosMes || []).forEach(function (d) {
+    if (d.mes !== opcoes.ym) return;
+    debitos.push({ rubrica: d.nome || "Desconto", valor: Number(d.valor) || 0 });
+  });
+  debitos.push(
+    { rubrica: "Contribuição RPPS", valor: c.rpps },
+    { rubrica: "Funpresp-Jud", valor: c.funpresp },
+    { rubrica: "Pensão alimentícia", valor: pensao },
+    { rubrica: "Imposto de renda", valor: cIr }
+  );
   return montarFolha("mensal", opcoes, creditos, debitos);
 }
 

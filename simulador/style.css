@@ -252,6 +252,104 @@ button:disabled {
   width: 100%;
 }
 
+.campo-mes {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  background: #fff;
+  color: var(--texto);
+  text-align: left;
+  white-space: nowrap;
+}
+
+label .campo-mes {
+  margin-top: 2px;
+}
+
+.campo-mes:hover {
+  border-color: #b9c3cf;
+}
+
+.campo-mes:focus-visible,
+#seletorMes button:focus-visible {
+  outline: 2px solid var(--azul);
+  outline-offset: 1px;
+}
+
+.campo-mes[aria-expanded="true"] {
+  border-color: var(--azul);
+}
+
+#seletorMes {
+  position: fixed;
+  z-index: 1000;
+  width: 220px;
+  padding: 8px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(31, 41, 51, 0.15);
+}
+
+#seletorMes[hidden],
+#seletorMes [hidden] {
+  display: none;
+}
+
+.seletor-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.seletor-cabecalho button {
+  width: 30px;
+  padding: 2px 0;
+  border-color: transparent;
+  background: transparent;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.seletor-grade {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.seletor-grade button {
+  padding: 6px 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.seletor-cabecalho button:hover,
+.seletor-grade button:hover,
+.seletor-limpar:hover {
+  background: #eef2f7;
+}
+
+.seletor-grade button.corrente {
+  border-color: var(--azul);
+}
+
+.seletor-grade button.selecionado,
+.seletor-grade button.selecionado:hover {
+  background: var(--azul);
+  border-color: var(--azul);
+  color: #fff;
+  font-weight: 600;
+}
+
+.seletor-limpar {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  color: var(--suave);
+  background: transparent;
+}
+
 .linha .remover {
   padding: 2px 9px;
   color: var(--negativo);

@@ -26,7 +26,8 @@
             <select name="padraoTecnico" id="padraoTecnico"></select>
           </label>
           <label id="campoProximaProgressao">Próxima progressão como TJTI
-            <input type="month" name="proximaProgressaoTecnico" placeholder="AAAA-MM">
+            <input type="hidden" name="proximaProgressaoTecnico">
+            <button type="button" class="campo-mes" data-opcional></button>
           </label>
           <label>AQ de título (múltiplos do VR)
             <select name="aqTitulo">
@@ -60,10 +61,17 @@
         </summary>
         <div class="secao-corpo">
           <label class="check">
-            <input type="checkbox" name="limitarAoTeto"> RPPS limitado ao teto do RGPS (ingresso após 2013)
+            <input type="checkbox" name="limitarAoTeto"> Ingresso após 2013
           </label>
           <label>Alíquota Funpresp-Jud (%)
-            <input type="number" name="funpresp" min="0" max="8.5" step="0.5">
+            <select name="funpresp">
+              <option value="0">Sem adesão</option>
+              <option value="6.5">6,5%</option>
+              <option value="7">7%</option>
+              <option value="7.5">7,5%</option>
+              <option value="8">8%</option>
+              <option value="8.5">8,5%</option>
+            </select>
           </label>
           <label>Dependentes para IR
             <input type="number" name="dependentes" min="0" step="1">
@@ -82,9 +90,11 @@
             <input type="number" name="pensaoValor" min="0" step="0.01">
           </label>
           <h3>Descontos fixos</h3>
-          <p class="dica">Empréstimos, plano de saúde etc. Deixe "até" vazio se não tiver fim.</p>
           <div id="descontos"></div>
           <button type="button" id="addDesconto">+ desconto</button>
+          <h3>Descontos do mês</h3>
+          <div id="descontosMes"></div>
+          <button type="button" id="addDescontoMes">+ desconto do mês</button>
           <button type="button" class="secundario restaurar-secao" data-restaurar="descontos">Restaurar padrão</button>
         </div>
       </details>
@@ -114,20 +124,11 @@
               <option value="12">Dezembro</option>
             </select>
           </label>
-          <p class="dica">A folha de férias (1/3 e adiantamento do 13º) sai no mês anterior às férias.</p>
           <label class="check">
             <input type="checkbox" name="adiantar13"> Receber metade do 13º junto com as férias
           </label>
-          <label>Adiantamento do 13º já recebido no ano inicial (R$)
+          <label>Adiantamento do 13º já recebido (R$)
             <input type="number" name="adiantamentoInicial" min="0" step="0.01" placeholder="estimar">
-          </label>
-          <p class="dica">Vazio: estima como metade do 13º. Para o valor exato, veja a rubrica de adiantamento na sua última folha de férias.</p>
-          <label class="check">
-            <input type="checkbox" name="redutorFerias"> Aplicar o redutor da Lei 15.270 no IR das férias
-          </label>
-          <p class="dica">A lei não deixa claro se o redutor vale para férias. Confira na próxima folha de férias.</p>
-          <label class="check">
-            <input type="checkbox" name="pensaoExtras"> Pensão incide sobre 13º e férias
           </label>
           <button type="button" class="secundario restaurar-secao" data-restaurar="ferias">Restaurar padrão</button>
         </div>
@@ -150,7 +151,8 @@
             <input type="number" name="anualPercentual" min="0" step="0.1">
           </label>
           <label>A partir de
-            <input type="month" name="anualAPartirDe" placeholder="AAAA-MM">
+            <input type="hidden" name="anualAPartirDe">
+            <button type="button" class="campo-mes"></button>
           </label>
 
           <h3>Correção anual dos parâmetros (a partir de 2027)</h3>
@@ -171,13 +173,15 @@
         </summary>
         <div class="secao-corpo">
           <label>Início da simulação
-            <input type="month" name="inicio" placeholder="AAAA-MM">
+            <input type="hidden" name="inicio">
+            <button type="button" class="campo-mes"></button>
           </label>
           <label>Horizonte (anos)
             <input type="number" name="horizonteAnos" min="1" max="40" step="1">
           </label>
           <label>Posse em AJTI
-            <input type="month" name="posseAnalista" placeholder="AAAA-MM">
+            <input type="hidden" name="posseAnalista">
+            <button type="button" class="campo-mes" data-opcional></button>
           </label>
           <p class="dica">Vazio: simula só como TJTI, sem comparação.</p>
           <button type="button" class="secundario restaurar-secao" data-restaurar="periodo">Restaurar padrão</button>

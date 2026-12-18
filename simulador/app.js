@@ -20,6 +20,7 @@ var ESTADO_PADRAO = {
   pensaoValor: 0,
   auxilioAlimentacao: REGRAS.auxilioAlimentacao,
   descontos: [],
+  descontosMes: [],
   inicio: mesCorrente(),
   posseAnalista: "2027-07",
   horizonteAnos: 15,
@@ -27,8 +28,6 @@ var ESTADO_PADRAO = {
   mesFerias: "1",
   adiantar13: true,
   adiantamentoInicial: "",
-  redutorFerias: true,
-  pensaoExtras: false,
   preset: "lei15293",
   reajustes: REGRAS.cenarios.lei15293.reajustes.slice(),
   anualPercentual: 0,
@@ -39,8 +38,8 @@ var ESTADO_PADRAO = {
 
 var CAMPOS_SECAO = {
   cargo: ["padraoTecnico", "proximaProgressaoTecnico", "aqTitulo", "aqTreinamento", "auxilioAlimentacao"],
-  descontos: ["limitarAoTeto", "funpresp", "dependentes", "pensaoTipo", "pensaoQuantidade", "pensaoValor", "descontos"],
-  ferias: ["extrasAtivo", "mesFerias", "adiantar13", "adiantamentoInicial", "redutorFerias", "pensaoExtras"],
+  descontos: ["limitarAoTeto", "funpresp", "dependentes", "pensaoTipo", "pensaoQuantidade", "pensaoValor", "descontos", "descontosMes"],
+  ferias: ["extrasAtivo", "mesFerias", "adiantar13", "adiantamentoInicial"],
   reajuste: ["preset", "reajustes", "anualPercentual", "anualAPartirDe", "correcaoPrevidencia", "correcaoIr"],
   periodo: ["inicio", "horizonteAnos", "posseAnalista"],
 };
@@ -115,8 +114,10 @@ function preencherFormulario() {
   });
   document.getElementById("preset").value = estado.preset;
   renderizarLista("descontos");
+  renderizarLista("descontosMes");
   renderizarLista("reajustes");
   atualizarVisibilidade();
+  sincronizarBotoesMes();
 }
 
 function lerLista(nome) {
@@ -139,6 +140,7 @@ function lerFormulario() {
     else estado[nome] = el.value;
   });
   estado.descontos = lerLista("descontos");
+  estado.descontosMes = lerLista("descontosMes");
   estado.reajustes = lerLista("reajustes");
 }
 
@@ -146,7 +148,12 @@ var COLUNAS_LISTA = {
   descontos: [
     { campo: "nome", tipo: "text", rotulo: "Descrição" },
     { campo: "valor", tipo: "number", rotulo: "Valor (R$)", step: "0.01" },
-    { campo: "ate", tipo: "month", rotulo: "Até" },
+    { campo: "ate", tipo: "month", rotulo: "Até", opcional: true },
+  ],
+  descontosMes: [
+    { campo: "nome", tipo: "text", rotulo: "Descrição" },
+    { campo: "valor", tipo: "number", rotulo: "Valor (R$)", step: "0.01" },
+    { campo: "mes", tipo: "month", rotulo: "Mês" },
   ],
   reajustes: [
     { campo: "data", tipo: "month", rotulo: "A partir de" },
@@ -162,13 +169,22 @@ function renderizarLista(nome) {
     linha.className = "linha";
     COLUNAS_LISTA[nome].forEach(function (col) {
       var input = document.createElement("input");
-      input.type = col.tipo;
+      input.type = col.tipo === "month" ? "hidden" : col.tipo;
       input.dataset.campo = col.campo;
-      input.title = col.rotulo;
-      input.placeholder = col.tipo === "month" ? "AAAA-MM" : col.rotulo;
-      if (col.step) input.step = col.step;
       input.value = item[col.campo] === undefined ? "" : item[col.campo];
       linha.appendChild(input);
+      if (col.tipo === "month") {
+        var botao = document.createElement("button");
+        botao.type = "button";
+        botao.className = "campo-mes";
+        botao.title = col.rotulo;
+        if (col.opcional) botao.dataset.opcional = "";
+        linha.appendChild(botao);
+        return;
+      }
+      input.title = col.rotulo;
+      input.placeholder = col.rotulo;
+      if (col.step) input.step = col.step;
     });
     var remover = document.createElement("button");
     remover.type = "button";
@@ -185,6 +201,7 @@ function renderizarLista(nome) {
     linha.appendChild(remover);
     container.appendChild(linha);
   });
+  sincronizarBotoesMes();
 }
 
 function valorPadrao(nome) {
@@ -214,6 +231,7 @@ function atualizarVisibilidade() {
   document.getElementById("campoProximaProgressao").hidden = Number(estado.padraoTecnico) >= PADRAO_MAXIMO;
   document.getElementById("campoPensaoQuantidade").hidden = estado.pensaoTipo !== "sm";
   document.getElementById("campoPensaoValor").hidden = estado.pensaoTipo !== "fixo";
+  campo("funpresp").disabled = !estado.limitarAoTeto;
 }
 
 function montarOpcoes() {
@@ -241,6 +259,7 @@ function configuracao() {
       pensao: { tipo: estado.pensaoTipo, quantidade: estado.pensaoQuantidade, valor: estado.pensaoValor },
       auxilioAlimentacao: estado.auxilioAlimentacao,
       descontosFixos: estado.descontos,
+      descontosMes: estado.descontosMes,
     },
     cenario: {
       reajustes: estado.reajustes,
@@ -257,8 +276,8 @@ function configuracao() {
       mesFerias: Number(estado.mesFerias),
       adiantar13: estado.adiantar13,
       adiantamentoInicial: estado.adiantamentoInicial,
-      redutorFerias: estado.redutorFerias,
-      pensaoExtras: estado.pensaoExtras,
+      redutorFerias: false,
+      pensaoExtras: false,
     },
   };
 }
@@ -663,13 +682,189 @@ function renderizarResultados(resultado) {
   renderizarDetalhe();
 }
 
+// ---------- Seletor de mês ----------
+
+var seletorMes;
+var seletorBotao = null;
+var seletorAno;
+var seletorPosicao;
+
+function posicaoBotao(botao) {
+  var r = botao.getBoundingClientRect();
+  return r.top + "," + r.left;
+}
+
+function entradaDoBotao(botao) {
+  return botao.previousElementSibling;
+}
+
+function ymSeletor(mes) {
+  return seletorAno + "-" + ("0" + mes).slice(-2);
+}
+
+function sincronizarBotoesMes() {
+  document.querySelectorAll(".campo-mes").forEach(function (botao) {
+    var valor = entradaDoBotao(botao).value;
+    botao.textContent = mesValido(valor) ? rotuloMes(valor) : "—";
+    botao.setAttribute("aria-haspopup", "dialog");
+  });
+}
+
+function criarSeletorMes() {
+  seletorMes = document.createElement("div");
+  seletorMes.id = "seletorMes";
+  seletorMes.hidden = true;
+  seletorMes.setAttribute("role", "dialog");
+  seletorMes.setAttribute("aria-label", "Escolher mês");
+  seletorMes.innerHTML =
+    "<div class='seletor-cabecalho'>" +
+    "<button type='button' data-ano='-1' aria-label='Ano anterior'>‹</button>" +
+    "<strong></strong>" +
+    "<button type='button' data-ano='1' aria-label='Ano seguinte'>›</button>" +
+    "</div><div class='seletor-grade'>" +
+    MESES.map(function (nome, i) {
+      return "<button type='button' data-mes='" + (i + 1) + "'>" + nome + "</button>";
+    }).join("") +
+    "</div><button type='button' class='seletor-limpar'>Limpar</button>";
+  document.body.appendChild(seletorMes);
+
+  seletorMes.addEventListener("click", function (e) {
+    var alvo = e.target.closest("button");
+    if (!alvo) return;
+    if (alvo.dataset.ano) mudarAnoSeletor(Number(alvo.dataset.ano));
+    else if (alvo.dataset.mes) escolherMes(ymSeletor(alvo.dataset.mes));
+    else escolherMes("");
+  });
+  seletorMes.addEventListener("keydown", teclaSeletor);
+  seletorMes.addEventListener("focusout", function (e) {
+    if (e.relatedTarget && !seletorMes.contains(e.relatedTarget)) fecharSeletorMes(false);
+  });
+}
+
+function desenharSeletor() {
+  var valor = entradaDoBotao(seletorBotao).value;
+  var atual = mesCorrente();
+  seletorMes.querySelector("strong").textContent = seletorAno;
+  seletorMes.querySelectorAll("[data-mes]").forEach(function (b) {
+    var ym = ymSeletor(b.dataset.mes);
+    b.classList.toggle("selecionado", ym === valor);
+    b.classList.toggle("corrente", ym === atual);
+    b.setAttribute("aria-pressed", ym === valor ? "true" : "false");
+  });
+  seletorMes.querySelector(".seletor-limpar").hidden = !("opcional" in seletorBotao.dataset);
+}
+
+function posicionarSeletor() {
+  var r = seletorBotao.getBoundingClientRect();
+  var altura = seletorMes.offsetHeight;
+  var largura = seletorMes.offsetWidth;
+  var topo = r.bottom + 4;
+  if (topo + altura > window.innerHeight && r.top - altura - 4 >= 0) topo = r.top - altura - 4;
+  var esquerda = Math.max(4, Math.min(r.left, window.innerWidth - largura - 4));
+  seletorMes.style.top = topo + "px";
+  seletorMes.style.left = esquerda + "px";
+  seletorPosicao = posicaoBotao(seletorBotao);
+}
+
+function abrirSeletorMes(botao) {
+  if (!seletorMes) criarSeletorMes();
+  if (seletorBotao) seletorBotao.setAttribute("aria-expanded", "false");
+  seletorBotao = botao;
+  var valor = entradaDoBotao(botao).value;
+  seletorAno = Number((mesValido(valor) ? valor : mesCorrente()).slice(0, 4));
+  desenharSeletor();
+  seletorMes.hidden = false;
+  posicionarSeletor();
+  botao.setAttribute("aria-expanded", "true");
+  (seletorMes.querySelector("[data-mes].selecionado") ||
+    seletorMes.querySelector("[data-mes].corrente") ||
+    seletorMes.querySelector("[data-mes]")).focus();
+}
+
+function fecharSeletorMes(devolverFoco) {
+  if (!seletorBotao) return;
+  var botao = seletorBotao;
+  var focoDentro = seletorMes.contains(document.activeElement);
+  seletorBotao = null;
+  seletorMes.hidden = true;
+  botao.setAttribute("aria-expanded", "false");
+  if (devolverFoco || focoDentro) botao.focus({ preventScroll: true });
+}
+
+function mudarAnoSeletor(delta) {
+  seletorAno += delta;
+  desenharSeletor();
+}
+
+function escolherMes(valor) {
+  var entrada = entradaDoBotao(seletorBotao);
+  entrada.value = valor;
+  fecharSeletorMes(true);
+  sincronizarBotoesMes();
+  entrada.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function teclaSeletor(e) {
+  e.stopPropagation();
+  if (e.key === "Escape") {
+    e.preventDefault();
+    fecharSeletorMes(true);
+    return;
+  }
+  if (e.key === "PageUp" || e.key === "PageDown") {
+    e.preventDefault();
+    mudarAnoSeletor(e.key === "PageUp" ? -1 : 1);
+    return;
+  }
+  var passo = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[e.key];
+  if (passo === undefined) return;
+  e.preventDefault();
+  var meses = seletorMes.querySelectorAll("[data-mes]");
+  var i = Array.prototype.indexOf.call(meses, document.activeElement);
+  if (i < 0) {
+    meses[0].focus();
+    return;
+  }
+  i += passo;
+  if (i < 0 || i > 11) {
+    mudarAnoSeletor(i < 0 ? -1 : 1);
+    i = (i + 12) % 12;
+  }
+  meses[i].focus();
+}
+
+document.addEventListener("click", function (e) {
+  var botao = e.target.closest(".campo-mes");
+  if (botao) {
+    if (botao === seletorBotao) fecharSeletorMes(true);
+    else abrirSeletorMes(botao);
+    return;
+  }
+  if (seletorBotao && !seletorMes.contains(e.target)) fecharSeletorMes(false);
+});
+
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape" && seletorBotao) fecharSeletorMes(true);
+});
+
+document.addEventListener("scroll", function () {
+  if (seletorBotao && posicaoBotao(seletorBotao) !== seletorPosicao) fecharSeletorMes(false);
+}, true);
+
+window.addEventListener("resize", function () {
+  fecharSeletorMes(false);
+});
+
 // ---------- Eventos ----------
 
 form.addEventListener("input", function (e) {
   if (e.target.closest("#reajustes")) marcarPersonalizado();
   atualizar();
 });
-form.addEventListener("change", atualizar);
+form.addEventListener("change", function (e) {
+  if (e.target.closest("#reajustes")) marcarPersonalizado();
+  atualizar();
+});
 
 document.getElementById("preset").addEventListener("change", function (e) {
   if (e.target.value === "personalizado") return;
@@ -684,6 +879,14 @@ document.getElementById("addDesconto").addEventListener("click", function () {
   lerFormulario();
   estado.descontos.push({ nome: "", valor: 0, ate: "" });
   renderizarLista("descontos");
+  atualizar();
+});
+
+document.getElementById("addDescontoMes").addEventListener("click", function () {
+  lerFormulario();
+  var mesAtual = document.getElementById("mesDetalhe").value;
+  estado.descontosMes.push({ nome: "", valor: 0, mes: mesValido(mesAtual) ? mesAtual : mesCorrente() });
+  renderizarLista("descontosMes");
   atualizar();
 });
 
@@ -841,7 +1044,9 @@ function atualizarResumos() {
   textoResumo("resumoComparacao", juntarResumo([inicio, estado.horizonteAnos + " anos", posse]));
   var descontos = [
     estado.limitarAoTeto ? "RPPS no teto" : "RPPS integral",
-    Number(estado.funpresp) > 0 ? "Funpresp " + String(estado.funpresp).replace(".", ",") + "%" : "sem Funpresp",
+    estado.limitarAoTeto && Number(estado.funpresp) > 0
+      ? "Funpresp " + String(estado.funpresp).replace(".", ",") + "%"
+      : "sem Funpresp",
   ];
   if (Number(estado.dependentes) > 0) {
     descontos.push(estado.dependentes + (Number(estado.dependentes) === 1 ? " dependente" : " dependentes"));
@@ -850,6 +1055,9 @@ function atualizarResumos() {
   else if (estado.pensaoTipo === "fixo") descontos.push("pensão fixa");
   if (estado.descontos.length) {
     descontos.push(estado.descontos.length + (estado.descontos.length === 1 ? " desconto fixo" : " descontos fixos"));
+  }
+  if (estado.descontosMes.length) {
+    descontos.push(estado.descontosMes.length + (estado.descontosMes.length === 1 ? " desconto do mês" : " descontos do mês"));
   }
   textoResumo("resumoDescontos", juntarResumo(descontos));
   if (!estado.extrasAtivo) textoResumo("resumoFerias", "fora da simulação");

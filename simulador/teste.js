@@ -48,6 +48,31 @@ var comDeducoes = Object.assign({}, perfilReferencia, { dependentes: 2, pensao: 
 var ccDeducoes = contracheque({ cargo: "tecnico", padrao: 13, ym: "2026-12", reajustes: [], perfil: comDeducoes });
 confere("IR com pensão de 1.000 e 2 dependentes", rubrica(ccDeducoes.debitos, "Imposto de renda"), 3138.98);
 
+function valorOuZero(lista, nome) {
+  var item = lista.filter(function (r) { return r.rubrica === nome; })[0];
+  return item ? item.valor : 0;
+}
+
+var integral = Object.assign({}, perfilReferencia, { limitarAoTeto: false });
+var ccIntegral = contracheque({ cargo: "tecnico", padrao: 13, ym: "2026-12", reajustes: [], perfil: integral });
+confere("RPPS integral (sem teto)", rubrica(ccIntegral.debitos, "Contribuição RPPS"), 2336.54);
+confere("Funpresp sem teto", valorOuZero(ccIntegral.debitos, "Funpresp-Jud"), 0);
+confere("IR com RPPS integral", rubrica(ccIntegral.debitos, "Imposto de renda"), 3355.57);
+
+var semFunpresp = Object.assign({}, perfilReferencia, { funpresp: 0 });
+var ccSemFunpresp = contracheque({ cargo: "tecnico", padrao: 13, ym: "2026-12", reajustes: [], perfil: semFunpresp });
+confere("RPPS no teto sem Funpresp", rubrica(ccSemFunpresp.debitos, "Contribuição RPPS"), 988.07);
+confere("Funpresp com alíquota 0", valorOuZero(ccSemFunpresp.debitos, "Funpresp-Jud"), 0);
+confere("IR no teto sem Funpresp", rubrica(ccSemFunpresp.debitos, "Imposto de renda"), 3726.4);
+
+var comDescontoMes = Object.assign({}, perfilReferencia, { descontosMes: [{ nome: "Coparticipação", valor: 150, mes: "2026-12" }] });
+var ccMes = contracheque({ cargo: "tecnico", padrao: 13, ym: "2026-12", reajustes: [], perfil: comDescontoMes });
+var ccMesAnterior = contracheque({ cargo: "tecnico", padrao: 13, ym: "2026-11", reajustes: [], perfil: comDescontoMes });
+confere("Desconto do mês em 12/2026", valorOuZero(ccMes.debitos, "Coparticipação"), 150);
+confere("Desconto do mês ausente em 11/2026", valorOuZero(ccMesAnterior.debitos, "Coparticipação"), 0);
+confere("IR não muda com desconto do mês", rubrica(ccMes.debitos, "Imposto de renda"), 3518.25);
+confere("Líquido com desconto do mês", ccMes.liquido, 14290.38);
+
 console.log("\nFolha do 13º de 12/2026");
 var opcoes13 = { cargo: "tecnico", padrao: 13, ym: "2026-12", reajustes: [], perfil: perfilReferencia };
 var gn = folhaDecimoTerceiro(Object.assign({ rem: remuneracao(opcoes13), adiantamentoRecebido: 7164.29 }, opcoes13));
