@@ -58,18 +58,30 @@ form {
   overflow-x: hidden;
 }
 
+@media (max-width: 900px) {
+  form {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
 label input,
 label select,
 .linha input {
   max-width: 100%;
 }
 
-fieldset {
-  margin: 0 0 12px;
-  padding: 12px;
+fieldset,
+details.secao {
+  margin: 0 0 10px;
   background: var(--painel);
   border: 1px solid var(--borda);
   border-radius: 8px;
+}
+
+fieldset {
+  padding: 12px;
 }
 
 legend {
@@ -77,9 +89,69 @@ legend {
   font-weight: 600;
 }
 
-fieldset h3 {
+details.secao summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+
+details.secao summary::-webkit-details-marker {
+  display: none;
+}
+
+details.secao summary::before {
+  content: "";
+  width: 0.4em;
+  height: 0.4em;
+  border-right: 2px solid var(--suave);
+  border-bottom: 2px solid var(--suave);
+  transform: rotate(-45deg);
+  flex: none;
+}
+
+details.secao[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.secao-titulo {
+  flex: none;
+}
+
+.secao-resumo {
+  flex: 1;
+  min-width: 0;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--suave);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+details.secao[open] .secao-resumo {
+  display: none;
+}
+
+.secao-corpo {
+  padding: 0 12px 12px;
+}
+
+fieldset h3,
+.secao-corpo h3 {
   margin: 12px 0 4px;
   font-size: 13px;
+}
+
+summary:focus-visible,
+.abas button:focus-visible,
+.segmento button:focus-visible {
+  outline: 2px solid var(--azul);
+  outline-offset: 2px;
 }
 
 label {
@@ -163,9 +235,88 @@ button.secundario {
   color: var(--negativo);
 }
 
-#resultados h2 {
-  margin: 24px 0 4px;
-  font-size: 17px;
+.abas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 12px;
+  border-bottom: 1px solid var(--borda);
+}
+
+.abas button {
+  margin-bottom: -1px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--suave);
+}
+
+.abas button[aria-selected="true"] {
+  background: var(--painel);
+  border-color: var(--borda);
+  border-bottom-color: var(--painel);
+  color: var(--azul);
+  font-weight: 600;
+}
+
+.barra-aba,
+.controles-folha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.barra-aba .dica,
+.controles-folha .dica {
+  flex: 1;
+  margin: 0;
+}
+
+.controles-folha {
+  justify-content: flex-start;
+}
+
+.segmento {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.segmento button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--suave);
+}
+
+.segmento button + button {
+  border-left: 1px solid var(--borda);
+}
+
+.segmento button[aria-pressed="true"] {
+  background: #e7f0f8;
+  color: var(--azul);
+  font-weight: 600;
+}
+
+.segmento button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.painel-texto {
+  padding: 4px 16px 8px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
 }
 
 .cards {
@@ -269,23 +420,183 @@ td.negativo {
   color: var(--negativo);
 }
 
-.detalhe {
+.navegador-mes {
+  display: flex;
+  gap: 4px;
+}
+
+.navegador-mes select {
+  min-width: 190px;
+}
+
+.navegador-mes button {
+  width: 34px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.navegador-mes button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.numeros {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.numero {
+  padding: 10px 14px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+}
+
+.numero span {
+  display: block;
+  color: var(--suave);
+}
+
+.numero strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.numero.negativo strong {
+  color: var(--negativo);
+}
+
+.numero.destaque {
+  background: #eaf2fa;
+  border-color: #b9d1ea;
+}
+
+.numero.destaque strong {
+  font-size: 24px;
+  color: var(--azul);
+}
+
+.folha-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 12px;
+  align-items: start;
+}
+
+.folha-layout.varias {
+  grid-template-columns: 1fr;
+}
+
+.folhas-juntas {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 12px;
-  margin-top: 8px;
+  align-items: start;
+}
+
+.folha-bloco {
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 1100px) {
+  .folha-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.composicao {
+  padding: 12px 14px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+}
+
+.composicao h4 {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+
+.barra-item {
+  margin-bottom: 10px;
+}
+
+.barra-rotulo {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+  color: var(--suave);
+  font-size: 12px;
+}
+
+.barra {
+  height: 6px;
+  background: #eef2f7;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.barra div {
+  height: 100%;
+  background: var(--negativo);
+  opacity: 0.7;
+}
+
+.barra-item.liquido .barra div {
+  background: var(--azul);
+  opacity: 1;
+}
+
+.barra-item.liquido .barra-rotulo {
+  color: var(--texto);
+  font-weight: 600;
 }
 
 .contracheque {
-  padding: 8px;
+  padding: 12px 16px;
   background: var(--painel);
   border: 1px solid var(--borda);
   border-radius: 8px;
 }
 
 .contracheque h3 {
-  margin: 4px 0 8px;
-  font-size: 15px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.contracheque h3 span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--suave);
+}
+
+.contracheque td {
+  padding: 6px 8px;
+}
+
+table.clicavel tbody tr {
+  cursor: pointer;
+}
+
+table.clicavel tbody tr:hover td {
+  background: #f3f7fb;
+}
+
+.barra-comparacao {
+  margin-top: 16px;
+}
+
+#aba-comparacao .cards {
+  margin-bottom: 12px;
 }
 
 .contracheque h4 {

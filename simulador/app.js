@@ -2,6 +2,11 @@
 
 var CHAVE_STORAGE = "simulador-pju-v1";
 
+function mesCorrente() {
+  var agora = new Date();
+  return indiceParaYm(agora.getFullYear() * 12 + agora.getMonth());
+}
+
 var ESTADO_PADRAO = {
   padraoTecnico: 13,
   proximaProgressaoTecnico: "",
@@ -15,7 +20,7 @@ var ESTADO_PADRAO = {
   pensaoValor: 0,
   auxilioAlimentacao: REGRAS.auxilioAlimentacao,
   descontos: [],
-  inicio: "2026-12",
+  inicio: mesCorrente(),
   posseAnalista: "2027-07",
   horizonteAnos: 15,
   extrasAtivo: true,
@@ -38,6 +43,21 @@ var form = document.getElementById("form");
 var graficos = {};
 var estado;
 var ultimoResultado;
+var visaoAnual = "curta";
+var tipoFolha = "mensal";
+var cargoFoco = "tecnico";
+var ROTULO_AQ = {
+  "0": "sem título",
+  "1": "especialização",
+  "1.5": "especialização + certificação",
+  "2": "2 especializações",
+  "3.5": "mestrado",
+  "5": "doutorado",
+};
+var ROTULO_TREINO = { "0": "", "0.2": "120 h", "0.4": "240 h", "0.6": "360 h" };
+var NOMES_FOLHA_CURTOS = { mensal: "mensal", "13": "13º", ferias: "férias", todas: "todas" };
+var NOMES_FOLHA_NOTA = { mensal: "a folha mensal", "13": "o 13º", ferias: "as férias" };
+var ORDEM_FOLHA = { mensal: 0, "13": 1, ferias: 2 };
 
 function copiar(obj) {
   return JSON.parse(JSON.stringify(obj));
@@ -56,11 +76,13 @@ function rotuloMes(ym) {
 }
 
 function carregarEstado() {
+  var carregado = copiar(ESTADO_PADRAO);
   try {
     var salvo = JSON.parse(localStorage.getItem(CHAVE_STORAGE));
-    if (salvo) return Object.assign(copiar(ESTADO_PADRAO), salvo);
+    if (salvo) carregado = Object.assign(carregado, salvo);
   } catch (e) {}
-  return copiar(ESTADO_PADRAO);
+  carregado.inicio = mesCorrente();
+  return carregado;
 }
 
 function salvarEstado() {
@@ -225,6 +247,7 @@ function atualizar() {
     lerFormulario();
     salvarEstado();
     atualizarVisibilidade();
+    atualizarResumos();
     if (!mesValido(estado.inicio) || !(estado.horizonteAnos > 0)) return;
     if (estado.posseAnalista && !mesValido(estado.posseAnalista)) return;
     ultimoResultado = simular(configuracao());
@@ -277,19 +300,55 @@ function renderizarCards(meses) {
   document.getElementById("cards").innerHTML = html;
 }
 
-function renderizarTabela(resumo) {
+function renderizarAnual(resumo) {
+  var cargo = cargoFoco;
+  var sufixo = cargo === "analista" ? "Analista" : "Tecnico";
   var cab =
-    "<thead><tr><th rowspan='2'>Ano</th><th colspan='4'>TJTI (último mês)</th><th colspan='4'>AJTI (último mês)</th>" +
-    "<th rowspan='2'>Dif. mensal</th><th colspan='2'>13º + férias</th><th colspan='2'>Líquido no ano</th><th rowspan='2'>Dif. no ano</th><th rowspan='2'>Acumulado</th></tr>" +
-    "<tr><th>Padrão</th><th>Bruto</th><th>Descontos</th><th>Líquido</th><th>Padrão</th><th>Bruto</th><th>Descontos</th><th>Líquido</th>" +
-    "<th>TJTI</th><th>AJTI</th><th>TJTI</th><th>AJTI</th></tr></thead>";
+    "<thead><tr><th rowspan='2'>Ano</th><th colspan='4'>Folha mensal (último mês)</th><th rowspan='2'>13º + férias</th><th rowspan='2'>Líquido no ano</th></tr>" +
+    "<tr><th>Padrão</th><th>Bruto</th><th>Descontos</th><th>Líquido</th></tr></thead>";
+  var corpo = resumo
+    .map(function (l) {
+      var f = l.ultimo[cargo];
+      var padrao = nomePadrao(f.padrao);
+      if (cargo === "analista" && !l.ultimo.empossado) padrao += " <small>(TJTI)</small>";
+      return (
+        "<tr data-ym='" + l.ultimo.ym + "' title='Abrir o contracheque de " + rotuloMes(l.ultimo.ym) + "'>" +
+        "<td>" + l.ano + (l.meses < 12 ? " <small>(" + l.meses + " m)</small>" : "") + "</td>" +
+        "<td>" + padrao + "</td><td>" + moeda(f.bruto) + "</td><td>" + moeda(f.descontos) + "</td><td>" + moeda(f.liquido) + "</td>" +
+        "<td>" + moeda(l["extras" + sufixo]) + "</td><td>" + moeda(l["liquido" + sufixo]) + "</td></tr>"
+      );
+    })
+    .join("");
+  document.getElementById("tabelaAnual").innerHTML = cab + "<tbody>" + corpo + "</tbody>";
+}
+
+function renderizarComparacao(resumo) {
+  var completa = visaoAnual === "completa";
+  document.getElementById("dicaComparacao").textContent = completa
+    ? "Bruto, descontos e líquido do salário do último mês de cada ano. 13º + férias e líquido no ano somam o ano inteiro."
+    : "Líquido do salário no último mês de cada ano. O acumulado soma o ganho da posse até esse mês.";
+  var cab = completa
+    ? "<thead><tr><th rowspan='2'>Ano</th><th colspan='4'>TJTI (último mês)</th><th colspan='4'>AJTI (último mês)</th>" +
+      "<th rowspan='2'>Dif. mensal</th><th colspan='2'>13º + férias</th><th colspan='2'>Líquido no ano</th><th rowspan='2'>Dif. no ano</th><th rowspan='2'>Acumulado</th></tr>" +
+      "<tr><th>Padrão</th><th>Bruto</th><th>Descontos</th><th>Líquido</th><th>Padrão</th><th>Bruto</th><th>Descontos</th><th>Líquido</th>" +
+      "<th>TJTI</th><th>AJTI</th><th>TJTI</th><th>AJTI</th></tr></thead>"
+    : "<thead><tr><th>Ano</th><th>TJTI</th><th>Líquido TJTI</th><th>AJTI</th><th>Líquido AJTI</th><th>Dif. mensal</th><th>Acumulado</th></tr></thead>";
   var corpo = resumo
     .map(function (l) {
       var t = l.ultimo.tecnico;
       var a = l.ultimo.analista;
       var rotuloAnalista = l.ultimo.empossado ? nomePadrao(a.padrao) : "—";
+      var ano = l.ano + (l.meses < 12 ? " <small>(" + l.meses + " m)</small>" : "");
+      if (!completa) {
+        return (
+          "<tr><td>" + ano + "</td><td>" + nomePadrao(t.padrao) + "</td><td>" + moeda(t.liquido) + "</td>" +
+          "<td>" + rotuloAnalista + "</td><td>" + moeda(a.liquido) + "</td>" +
+          "<td class='" + classeSinal(l.ultimo.diferencaMensal) + "'>" + moedaComSinal(l.ultimo.diferencaMensal) + "</td>" +
+          "<td class='" + classeSinal(l.acumulado) + "'>" + moedaComSinal(l.acumulado) + "</td></tr>"
+        );
+      }
       return (
-        "<tr><td>" + l.ano + (l.meses < 12 ? " <small>(" + l.meses + " m)</small>" : "") + "</td>" +
+        "<tr><td>" + ano + "</td>" +
         "<td>" + nomePadrao(t.padrao) + "</td><td>" + moeda(t.bruto) + "</td><td>" + moeda(t.descontos) + "</td><td>" + moeda(t.liquido) + "</td>" +
         "<td>" + rotuloAnalista + "</td><td>" + moeda(a.bruto) + "</td><td>" + moeda(a.descontos) + "</td><td>" + moeda(a.liquido) + "</td>" +
         "<td class='" + classeSinal(l.ultimo.diferencaMensal) + "'>" + moedaComSinal(l.ultimo.diferencaMensal) + "</td>" +
@@ -300,7 +359,7 @@ function renderizarTabela(resumo) {
       );
     })
     .join("");
-  document.getElementById("tabelaAnual").innerHTML = cab + "<tbody>" + corpo + "</tbody>";
+  document.getElementById("tabelaComparacao").innerHTML = cab + "<tbody>" + corpo + "</tbody>";
 }
 
 function classeSinal(valor) {
@@ -377,13 +436,45 @@ function renderizarSeletorMes(meses) {
     select.add(new Option(rotuloMes(m.ym) + (extras.length ? " (+ " + extras.join(" e ") + ")" : ""), m.ym));
   });
   var existe = meses.some(function (m) { return m.ym === anterior; });
-  var posse = meses.filter(function (m) { return m.empossado; })[0];
-  select.value = existe ? anterior : (posse || meses[0]).ym;
+  select.value = existe ? anterior : meses[0].ym;
+}
+
+function mesSelecionado() {
+  if (!ultimoResultado) return null;
+  var ym = document.getElementById("mesDetalhe").value;
+  return ultimoResultado.meses.filter(function (x) { return x.ym === ym; })[0] || null;
+}
+
+function cargoNoMes(m) {
+  return cargoFoco === "analista" && m.empossado ? "analista" : "tecnico";
+}
+
+function temPosse() {
+  return !!ultimoResultado && ultimoResultado.meses.some(function (m) { return m.empossado; });
+}
+
+function atualizarBotoesCargo() {
+  var posse = temPosse();
+  if (!posse) cargoFoco = "tecnico";
+  document.querySelectorAll("[data-cargo]").forEach(function (btn) {
+    var bloqueado = btn.dataset.cargo === "analista" && !posse;
+    btn.disabled = bloqueado;
+    btn.title = bloqueado ? "Informe a posse em AJTI em \"Período e posse em AJTI\"" : "";
+    btn.setAttribute("aria-pressed", btn.dataset.cargo === cargoFoco ? "true" : "false");
+  });
+}
+
+function irParaMes(passo) {
+  var select = document.getElementById("mesDetalhe");
+  var indice = select.selectedIndex + passo;
+  if (indice < 0 || indice >= select.options.length) return;
+  select.selectedIndex = indice;
+  renderizarDetalhe();
 }
 
 var NOMES_FOLHA = { mensal: "Folha mensal", "13": "Folha do 13º", ferias: "Folha de férias" };
 
-function tabelaFolha(folha) {
+function contrachequeHtml(cargo, folha, ym) {
   var linhas = function (lista) {
     return lista
       .map(function (r) {
@@ -392,39 +483,150 @@ function tabelaFolha(folha) {
       .join("");
   };
   return (
-    "<h4>" + NOMES_FOLHA[folha.tipo] + "</h4><table>" +
+    "<div class='contracheque'><h3>" + REGRAS.nomesCargo[cargo] + " " + nomePadrao(folha.padrao) +
+    " <span>" + NOMES_FOLHA[folha.tipo] + " de " + rotuloMes(ym) + "</span></h3><table>" +
     "<tr class='grupo'><th colspan='2'>Créditos</th></tr>" + linhas(folha.creditos) +
     "<tr class='grupo'><th colspan='2'>Débitos</th></tr>" + linhas(folha.debitos) +
     "<tr class='total'><td>Bruto</td><td>" + moeda(folha.bruto) + "</td></tr>" +
     "<tr class='total'><td>Descontos</td><td>" + moeda(folha.descontos) + "</td></tr>" +
-    "<tr class='total liquido'><td>Líquido</td><td>" + moeda(folha.liquido) + "</td></tr></table>"
+    "<tr class='total liquido'><td>Líquido</td><td>" + moeda(folha.liquido) + "</td></tr></table></div>"
   );
 }
 
-function colunaContracheque(titulo, folhas, liquidoTotal) {
-  var html = "<div class='contracheque'><h3>" + titulo + " " + nomePadrao(folhas[folhas.length - 1].padrao) + "</h3>";
-  html += folhas.map(tabelaFolha).join("");
-  if (folhas.length > 1) {
-    html += "<table><tr class='total liquido'><td>Líquido total no mês</td><td>" + moeda(liquidoTotal) + "</td></tr></table>";
-  }
-  return html + "</div>";
+function numero(rotulo, valor, classe) {
+  return "<div class='numero " + (classe || "") + "'><span>" + rotulo + "</span><strong>R$ " + moeda(valor) + "</strong></div>";
+}
+
+function composicaoHtml(folha) {
+  if (!(folha.bruto > 0)) return "";
+  var itens = folha.debitos
+    .filter(function (r) { return r.valor > 0; })
+    .map(function (r) { return { nome: r.rubrica, valor: r.valor, classe: "" }; });
+  itens.push({ nome: "Líquido", valor: folha.liquido, classe: "liquido" });
+  return (
+    "<h4>Para onde vai o bruto</h4>" +
+    itens
+      .map(function (i) {
+        var pct = Math.max(0, (i.valor / folha.bruto) * 100);
+        return (
+          "<div class='barra-item " + i.classe + "'><div class='barra-rotulo'><span>" + i.nome + "</span><span>" +
+          pct.toFixed(1).replace(".", ",") + "%</span></div><div class='barra'><div style='width:" + Math.min(100, pct) + "%'></div></div></div>"
+        );
+      })
+      .join("")
+  );
+}
+
+function folhasOrdenadas(folhas) {
+  return folhas.slice().sort(function (a, b) {
+    return ORDEM_FOLHA[a.tipo] - ORDEM_FOLHA[b.tipo];
+  });
+}
+
+function somarFolhas(folhas) {
+  return folhas.reduce(
+    function (soma, f) {
+      return {
+        bruto: arred(soma.bruto + f.bruto),
+        descontos: arred(soma.descontos + f.descontos),
+        liquido: arred(soma.liquido + f.liquido),
+      };
+    },
+    { bruto: 0, descontos: 0, liquido: 0 }
+  );
+}
+
+function atualizarAbasFolha(tipos) {
+  document.querySelectorAll("[data-folha]").forEach(function (btn) {
+    var existe = btn.dataset.folha === "todas" ? tipos.length > 1 : tipos.indexOf(btn.dataset.folha) !== -1;
+    btn.disabled = !existe;
+    btn.title = existe
+      ? ""
+      : btn.dataset.folha === "todas"
+        ? "Este mês tem só uma folha"
+        : "Não há folha de " + NOMES_FOLHA_CURTOS[btn.dataset.folha] + " neste mês";
+    btn.setAttribute("aria-pressed", btn.dataset.folha === tipoFolha ? "true" : "false");
+  });
 }
 
 function renderizarDetalhe() {
-  if (!ultimoResultado) return;
-  var ym = document.getElementById("mesDetalhe").value;
-  var m = ultimoResultado.meses.filter(function (x) { return x.ym === ym; })[0];
+  var m = mesSelecionado();
   if (!m) return;
-  var html = colunaContracheque(REGRAS.nomesCargo.tecnico, m.folhas.tecnico, m.liquidoTotal.tecnico);
-  html += m.empossado
-    ? colunaContracheque(REGRAS.nomesCargo.analista, m.folhas.analista, m.liquidoTotal.analista)
-    : "<div class='contracheque vazio'>Ainda sem posse em AJTI neste mês.</div>";
-  document.getElementById("detalhe").innerHTML = html;
+  atualizarBotoesCargo();
+  var select = document.getElementById("mesDetalhe");
+  document.getElementById("mesAnterior").disabled = select.selectedIndex <= 0;
+  document.getElementById("mesSeguinte").disabled = select.selectedIndex >= select.options.length - 1;
+
+  var cargo = cargoNoMes(m);
+  var folhas = folhasOrdenadas(m.folhas[cargo]);
+  var tipos = folhas.map(function (f) { return f.tipo; });
+  if (tipoFolha === "todas") {
+    if (folhas.length < 2) tipoFolha = "mensal";
+  } else if (tipos.indexOf(tipoFolha) === -1) {
+    tipoFolha = "mensal";
+  }
+  atualizarAbasFolha(tipos);
+
+  var layout = document.querySelector(".folha-layout");
+  var composicao = document.getElementById("composicao");
+  var notas = [];
+  if (cargoFoco === "analista" && cargo === "tecnico") {
+    var posse = ultimoResultado.meses.filter(function (x) { return x.empossado; })[0];
+    notas.push("Antes da posse em AJTI (" + rotuloMes(posse.ym) + "), o contracheque é o de TJTI.");
+  }
+
+  if (tipoFolha === "todas") {
+    var totais = somarFolhas(folhas);
+    document.getElementById("numeros").innerHTML =
+      numero("Bruto do mês", totais.bruto) +
+      numero("Descontos do mês", totais.descontos, "negativo") +
+      numero("Líquido do mês", totais.liquido, "destaque");
+    document.getElementById("detalhe").innerHTML =
+      "<div class='folhas-juntas'>" +
+      folhas
+        .map(function (f) {
+          return (
+            "<div class='folha-bloco'>" +
+            contrachequeHtml(cargo, f, m.ym) +
+            "<aside class='composicao'>" +
+            composicaoHtml(f) +
+            "</aside></div>"
+          );
+        })
+        .join("") +
+      "</div>";
+    composicao.hidden = true;
+    composicao.innerHTML = "";
+    layout.classList.add("varias");
+  } else {
+    var folha = folhas.filter(function (f) { return f.tipo === tipoFolha; })[0];
+    var numeros = numero("Bruto", folha.bruto) + numero("Descontos", folha.descontos, "negativo") + numero("Líquido", folha.liquido, "destaque");
+    if (folhas.length > 1) numeros += numero("Líquido do mês (todas as folhas)", m.liquidoTotal[cargo]);
+    document.getElementById("numeros").innerHTML = numeros;
+    document.getElementById("detalhe").innerHTML = contrachequeHtml(cargo, folha, m.ym);
+    composicao.hidden = false;
+    composicao.innerHTML = composicaoHtml(folha);
+    layout.classList.remove("varias");
+    var outras = tipos.filter(function (t) { return t !== tipoFolha; });
+    if (outras.length) {
+      notas.push(
+        "Este mês também tem " +
+          outras.map(function (t) { return NOMES_FOLHA_NOTA[t]; }).join(" e ") +
+          ": use os botões acima para ver cada folha ou todas juntas."
+      );
+    }
+  }
+
+  var nota = document.getElementById("notaFolha");
+  nota.hidden = !notas.length;
+  nota.textContent = notas.join(" ");
 }
 
 function renderizarResultados(resultado) {
+  atualizarBotoesCargo();
   renderizarCards(resultado.meses);
-  renderizarTabela(resultado.resumoAnual);
+  renderizarAnual(resultado.resumoAnual);
+  renderizarComparacao(resultado.resumoAnual);
   renderizarGraficos(resultado.meses);
   renderizarSeletorMes(resultado.meses);
   renderizarDetalhe();
@@ -451,6 +653,7 @@ document.getElementById("addDesconto").addEventListener("click", function () {
   lerFormulario();
   estado.descontos.push({ nome: "", valor: 0, ate: "" });
   renderizarLista("descontos");
+  atualizar();
 });
 
 document.getElementById("addReajuste").addEventListener("click", function () {
@@ -458,15 +661,136 @@ document.getElementById("addReajuste").addEventListener("click", function () {
   estado.reajustes.push({ data: "", percentual: 0 });
   marcarPersonalizado();
   renderizarLista("reajustes");
+  atualizar();
 });
 
 document.getElementById("restaurar").addEventListener("click", function () {
   estado = copiar(ESTADO_PADRAO);
+  estado.inicio = mesCorrente();
   preencherFormulario();
   atualizar();
 });
 
 document.getElementById("mesDetalhe").addEventListener("change", renderizarDetalhe);
+
+document.querySelectorAll("[data-aba]").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    mostrarAba(btn.dataset.aba);
+  });
+});
+
+document.querySelectorAll("[data-visao]").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    visaoAnual = btn.dataset.visao;
+    document.querySelectorAll("[data-visao]").forEach(function (outro) {
+      outro.setAttribute("aria-pressed", outro === btn ? "true" : "false");
+    });
+    if (ultimoResultado) renderizarComparacao(ultimoResultado.resumoAnual);
+  });
+});
+
+document.querySelectorAll("[data-cargo]").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    if (btn.disabled) return;
+    cargoFoco = btn.dataset.cargo;
+    if (!ultimoResultado) return;
+    renderizarAnual(ultimoResultado.resumoAnual);
+    renderizarDetalhe();
+  });
+});
+
+document.getElementById("mesAnterior").addEventListener("click", function () { irParaMes(-1); });
+document.getElementById("mesSeguinte").addEventListener("click", function () { irParaMes(1); });
+
+document.getElementById("tabelaAnual").addEventListener("click", function (e) {
+  var linha = e.target.closest("tr[data-ym]");
+  if (!linha) return;
+  document.getElementById("mesDetalhe").value = linha.dataset.ym;
+  tipoFolha = "mensal";
+  renderizarDetalhe();
+  mostrarAba("contracheque");
+});
+
+document.querySelectorAll("[data-folha]").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    if (btn.disabled) return;
+    tipoFolha = btn.dataset.folha;
+    renderizarDetalhe();
+  });
+});
+
+function mostrarAba(id) {
+  document.querySelectorAll("[data-aba]").forEach(function (btn) {
+    var ativa = btn.dataset.aba === id;
+    btn.setAttribute("aria-selected", ativa ? "true" : "false");
+    document.getElementById("aba-" + btn.dataset.aba).hidden = !ativa;
+  });
+  if (id === "comparacao") {
+    requestAnimationFrame(function () {
+      Object.keys(graficos).forEach(function (k) { graficos[k].resize(); });
+    });
+  }
+}
+
+function textoResumo(id, texto) {
+  document.getElementById(id).textContent = texto;
+}
+
+function juntarResumo(partes) {
+  return partes.filter(Boolean).join(" · ");
+}
+
+function resumoReajuste() {
+  var lista = estado.reajustes.filter(function (r) {
+    return mesValido(r.data) || Number(r.percentual) > 0;
+  });
+  var partes = [];
+  if (!lista.length) partes.push("sem reajuste pontual");
+  else {
+    var datas = lista.map(function (r) { return mesValido(r.data) ? rotuloMes(r.data) : "…"; });
+    var mesmoPercentual = lista.every(function (r) { return Number(r.percentual) === Number(lista[0].percentual); });
+    partes.push(
+      mesmoPercentual
+        ? String(lista[0].percentual).replace(".", ",") + "% em " + datas.join(" e ")
+        : lista.map(function (r, i) { return String(r.percentual).replace(".", ",") + "% em " + datas[i]; }).join(", ")
+    );
+  }
+  if (Number(estado.anualPercentual) > 0) {
+    partes.push("+" + String(estado.anualPercentual).replace(".", ",") + "% ao ano");
+  }
+  if (Number(estado.correcaoPrevidencia) > 0 || Number(estado.correcaoIr) > 0) partes.push("parâmetros corrigidos");
+  return juntarResumo(partes);
+}
+
+function atualizarResumos() {
+  var treino = ROTULO_TREINO[String(estado.aqTreinamento)] || "";
+  textoResumo(
+    "resumoCargo",
+    juntarResumo([nomePadrao(Number(estado.padraoTecnico)), ROTULO_AQ[String(estado.aqTitulo)] || "", treino])
+  );
+  var posse = mesValido(estado.posseAnalista) ? "posse " + rotuloMes(estado.posseAnalista) : "sem posse";
+  var inicio = mesValido(estado.inicio) ? rotuloMes(estado.inicio) : "—";
+  textoResumo("resumoComparacao", juntarResumo([inicio, estado.horizonteAnos + " anos", posse]));
+  var descontos = [
+    estado.limitarAoTeto ? "RPPS no teto" : "RPPS integral",
+    Number(estado.funpresp) > 0 ? "Funpresp " + String(estado.funpresp).replace(".", ",") + "%" : "sem Funpresp",
+  ];
+  if (Number(estado.dependentes) > 0) {
+    descontos.push(estado.dependentes + (Number(estado.dependentes) === 1 ? " dependente" : " dependentes"));
+  }
+  if (estado.pensaoTipo === "sm") descontos.push("pensão em SM");
+  else if (estado.pensaoTipo === "fixo") descontos.push("pensão fixa");
+  if (estado.descontos.length) {
+    descontos.push(estado.descontos.length + (estado.descontos.length === 1 ? " desconto fixo" : " descontos fixos"));
+  }
+  textoResumo("resumoDescontos", juntarResumo(descontos));
+  if (!estado.extrasAtivo) textoResumo("resumoFerias", "fora da simulação");
+  else {
+    var nomeMes = campo("mesFerias").options[campo("mesFerias").selectedIndex].text;
+    textoResumo("resumoFerias", nomeMes + (estado.adiantar13 ? " · 13º adiantado" : ""));
+  }
+  textoResumo("resumoReajuste", resumoReajuste());
+}
 
 montarOpcoes();
 estado = carregarEstado();
