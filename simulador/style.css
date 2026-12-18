@@ -26,8 +26,16 @@ header {
 }
 
 header h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 0 0 4px;
   font-size: 22px;
+}
+
+.brasao {
+  width: 36px;
+  height: 36px;
 }
 
 header p,
