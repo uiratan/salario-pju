@@ -202,6 +202,28 @@ button.secundario {
   width: 100%;
 }
 
+button.restaurar-secao,
+#alternarSecoes {
+  display: block;
+  width: auto;
+  margin-left: auto;
+  padding: 2px 8px;
+  font-size: 0.85em;
+}
+
+button.restaurar-secao {
+  margin-top: 10px;
+}
+
+#alternarSecoes {
+  margin-bottom: 8px;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 .linha {
   display: grid;
   gap: 4px;

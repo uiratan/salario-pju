@@ -37,6 +37,14 @@ var ESTADO_PADRAO = {
   correcaoIr: 0,
 };
 
+var CAMPOS_SECAO = {
+  cargo: ["padraoTecnico", "proximaProgressaoTecnico", "aqTitulo", "aqTreinamento", "auxilioAlimentacao"],
+  descontos: ["limitarAoTeto", "funpresp", "dependentes", "pensaoTipo", "pensaoQuantidade", "pensaoValor", "descontos"],
+  ferias: ["extrasAtivo", "mesFerias", "adiantar13", "adiantamentoInicial", "redutorFerias", "pensaoExtras"],
+  reajuste: ["preset", "reajustes", "anualPercentual", "anualAPartirDe", "correcaoPrevidencia", "correcaoIr"],
+  periodo: ["inicio", "horizonteAnos", "posseAnalista"],
+};
+
 var MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 var formatoMoeda = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 var form = document.getElementById("form");
@@ -45,6 +53,7 @@ var estado;
 var ultimoResultado;
 var visaoAnual = "curta";
 var tipoFolha = "mensal";
+var mesFolha = null;
 var cargoFoco = "tecnico";
 var ROTULO_AQ = {
   "0": "sem título",
@@ -178,6 +187,24 @@ function renderizarLista(nome) {
   });
 }
 
+function valorPadrao(nome) {
+  return nome === "inicio" ? mesCorrente() : copiar(ESTADO_PADRAO[nome]);
+}
+
+function secaoNoPadrao(secao) {
+  return CAMPOS_SECAO[secao].every(function (nome) {
+    var atual = estado[nome];
+    var padrao = valorPadrao(nome);
+    return Array.isArray(padrao) ? JSON.stringify(atual) === JSON.stringify(padrao) : String(atual) === String(padrao);
+  });
+}
+
+function atualizarBotoesRestaurar() {
+  document.querySelectorAll("[data-restaurar]").forEach(function (btn) {
+    btn.disabled = secaoNoPadrao(btn.dataset.restaurar);
+  });
+}
+
 function marcarPersonalizado() {
   estado.preset = "personalizado";
   document.getElementById("preset").value = "personalizado";
@@ -248,6 +275,7 @@ function atualizar() {
     salvarEstado();
     atualizarVisibilidade();
     atualizarResumos();
+    atualizarBotoesRestaurar();
     if (!mesValido(estado.inicio) || !(estado.horizonteAnos > 0)) return;
     if (estado.posseAnalista && !mesValido(estado.posseAnalista)) return;
     ultimoResultado = simular(configuracao());
@@ -560,7 +588,10 @@ function renderizarDetalhe() {
   var cargo = cargoNoMes(m);
   var folhas = folhasOrdenadas(m.folhas[cargo]);
   var tipos = folhas.map(function (f) { return f.tipo; });
-  if (tipoFolha === "todas") {
+  if (m.ym !== mesFolha) {
+    tipoFolha = folhas.length > 1 ? "todas" : "mensal";
+    mesFolha = m.ym;
+  } else if (tipoFolha === "todas") {
     if (folhas.length < 2) tipoFolha = "mensal";
   } else if (tipos.indexOf(tipoFolha) === -1) {
     tipoFolha = "mensal";
@@ -671,6 +702,34 @@ document.getElementById("restaurar").addEventListener("click", function () {
   atualizar();
 });
 
+document.querySelectorAll("[data-restaurar]").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    lerFormulario();
+    CAMPOS_SECAO[btn.dataset.restaurar].forEach(function (nome) {
+      estado[nome] = valorPadrao(nome);
+    });
+    preencherFormulario();
+    atualizar();
+  });
+});
+
+var secoes = document.querySelectorAll("details.secao");
+
+function atualizarBotaoSecoes() {
+  var todasAbertas = Array.prototype.every.call(secoes, function (s) { return s.open; });
+  document.getElementById("alternarSecoes").textContent = todasAbertas ? "Recolher tudo" : "Expandir tudo";
+}
+
+document.getElementById("alternarSecoes").addEventListener("click", function () {
+  var abrir = Array.prototype.some.call(secoes, function (s) { return !s.open; });
+  secoes.forEach(function (s) { s.open = abrir; });
+  atualizarBotaoSecoes();
+});
+
+secoes.forEach(function (s) {
+  s.addEventListener("toggle", atualizarBotaoSecoes);
+});
+
 document.getElementById("mesDetalhe").addEventListener("change", renderizarDetalhe);
 
 document.querySelectorAll("[data-aba]").forEach(function (btn) {
@@ -702,11 +761,20 @@ document.querySelectorAll("[data-cargo]").forEach(function (btn) {
 document.getElementById("mesAnterior").addEventListener("click", function () { irParaMes(-1); });
 document.getElementById("mesSeguinte").addEventListener("click", function () { irParaMes(1); });
 
+document.addEventListener("keydown", function (e) {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (document.getElementById("aba-contracheque").hidden) return;
+  if (e.target.closest("input, select, textarea, [contenteditable]")) return;
+  e.preventDefault();
+  irParaMes(e.key === "ArrowLeft" ? -1 : 1);
+});
+
 document.getElementById("tabelaAnual").addEventListener("click", function (e) {
   var linha = e.target.closest("tr[data-ym]");
   if (!linha) return;
   document.getElementById("mesDetalhe").value = linha.dataset.ym;
-  tipoFolha = "mensal";
+  mesFolha = null;
   renderizarDetalhe();
   mostrarAba("contracheque");
 });
@@ -795,4 +863,5 @@ function atualizarResumos() {
 montarOpcoes();
 estado = carregarEstado();
 preencherFormulario();
+atualizarBotaoSecoes();
 atualizar();

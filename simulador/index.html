@@ -15,7 +15,8 @@
 
   <main>
     <form id="form" autocomplete="off">
-      <details class="secao" open>
+      <button type="button" id="alternarSecoes" class="secundario">Expandir tudo</button>
+      <details class="secao">
         <summary>
           <span class="secao-titulo">Cargo e créditos</span>
           <span class="secao-resumo" id="resumoCargo"></span>
@@ -48,10 +49,11 @@
           <label>Auxílio-alimentação (R$)
             <input type="number" name="auxilioAlimentacao" min="0" step="0.01">
           </label>
+          <button type="button" class="secundario restaurar-secao" data-restaurar="cargo">Restaurar padrão</button>
         </div>
       </details>
 
-      <details class="secao" open>
+      <details class="secao">
         <summary>
           <span class="secao-titulo">Descontos</span>
           <span class="secao-resumo" id="resumoDescontos"></span>
@@ -83,6 +85,7 @@
           <p class="dica">Empréstimos, plano de saúde etc. Deixe "até" vazio se não tiver fim.</p>
           <div id="descontos"></div>
           <button type="button" id="addDesconto">+ desconto</button>
+          <button type="button" class="secundario restaurar-secao" data-restaurar="descontos">Restaurar padrão</button>
         </div>
       </details>
 
@@ -126,6 +129,7 @@
           <label class="check">
             <input type="checkbox" name="pensaoExtras"> Pensão incide sobre 13º e férias
           </label>
+          <button type="button" class="secundario restaurar-secao" data-restaurar="ferias">Restaurar padrão</button>
         </div>
       </details>
 
@@ -156,6 +160,7 @@
           <label>Tabela do IR (%)
             <input type="number" name="correcaoIr" min="0" step="0.1">
           </label>
+          <button type="button" class="secundario restaurar-secao" data-restaurar="reajuste">Restaurar padrão</button>
         </div>
       </details>
 
@@ -175,6 +180,7 @@
             <input type="month" name="posseAnalista" placeholder="AAAA-MM">
           </label>
           <p class="dica">Vazio: simula só como TJTI, sem comparação.</p>
+          <button type="button" class="secundario restaurar-secao" data-restaurar="periodo">Restaurar padrão</button>
         </div>
       </details>
 
