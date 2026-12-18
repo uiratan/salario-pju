@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Simulador de contracheque PJU</title>
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
 </head>
 <body>
   <header>
@@ -188,6 +189,14 @@
       </details>
 
       <button type="button" id="restaurar" class="secundario">Restaurar valores padrão</button>
+
+      <div class="dados-salvos">
+        <label class="check">
+          <input type="checkbox" id="lembrarDados"> Lembrar meus dados neste navegador
+        </label>
+        <button type="button" id="apagarDados" class="secundario">Apagar dados salvos</button>
+        <p class="dica">Os dados ficam só neste navegador e não são enviados a nenhum servidor.</p>
+      </div>
     </form>
 
     <section id="resultados">

@@ -1,6 +1,7 @@
 // Interface do simulador. Depende de regras.js, calc.js e simular.js.
 
 var CHAVE_STORAGE = "simulador-pju-v1";
+var CHAVE_LEMBRAR = "simulador-pju-lembrar";
 
 function mesCorrente() {
   var agora = new Date();
@@ -71,6 +72,14 @@ function copiar(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
 
+var ENTIDADES_HTML = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+function escaparHtml(texto) {
+  return String(texto).replace(/[&<>"']/g, function (c) {
+    return ENTIDADES_HTML[c];
+  });
+}
+
 function moeda(valor) {
   return formatoMoeda.format(valor);
 }
@@ -83,17 +92,72 @@ function rotuloMes(ym) {
   return MESES[Number(ym.slice(5, 7)) - 1] + "/" + ym.slice(0, 4);
 }
 
+function sanearLista(nome, lista) {
+  return lista
+    .filter(function (item) {
+      return item !== null && typeof item === "object" && !Array.isArray(item);
+    })
+    .map(function (item) {
+      var limpo = {};
+      COLUNAS_LISTA[nome].forEach(function (col) {
+        var valor = Object.prototype.hasOwnProperty.call(item, col.campo) ? item[col.campo] : "";
+        if (col.tipo === "number") limpo[col.campo] = Number(valor) || 0;
+        else if (col.tipo === "month") limpo[col.campo] = mesValido(valor) ? valor : "";
+        else limpo[col.campo] = typeof valor === "string" ? valor : "";
+      });
+      return limpo;
+    });
+}
+
+function valorValido(padrao, valor) {
+  if (Array.isArray(padrao)) return Array.isArray(valor);
+  if (typeof padrao === "boolean") return typeof valor === "boolean";
+  return typeof valor === "string" || (typeof valor === "number" && isFinite(valor));
+}
+
 function carregarEstado() {
   var carregado = copiar(ESTADO_PADRAO);
   try {
-    var salvo = JSON.parse(localStorage.getItem(CHAVE_STORAGE));
-    if (salvo) carregado = Object.assign(carregado, salvo);
+    var salvo = lembrarDados() ? JSON.parse(localStorage.getItem(CHAVE_STORAGE)) : null;
+    if (salvo && typeof salvo === "object") {
+      Object.keys(ESTADO_PADRAO).forEach(function (nome) {
+        if (!Object.prototype.hasOwnProperty.call(salvo, nome)) return;
+        var valor = salvo[nome];
+        if (!valorValido(ESTADO_PADRAO[nome], valor)) return;
+        carregado[nome] = COLUNAS_LISTA[nome] ? sanearLista(nome, valor) : valor;
+      });
+    }
   } catch (e) {}
   carregado.inicio = mesCorrente();
   return carregado;
 }
 
+function lembrarDados() {
+  try {
+    return localStorage.getItem(CHAVE_LEMBRAR) !== "0";
+  } catch (e) {
+    return false;
+  }
+}
+
+function definirLembrarDados(lembrar) {
+  try {
+    if (lembrar) localStorage.removeItem(CHAVE_LEMBRAR);
+    else localStorage.setItem(CHAVE_LEMBRAR, "0");
+  } catch (e) {}
+}
+
+function apagarDadosSalvos() {
+  try {
+    localStorage.removeItem(CHAVE_STORAGE);
+  } catch (e) {}
+}
+
 function salvarEstado() {
+  if (!lembrarDados()) {
+    apagarDadosSalvos();
+    return;
+  }
   try {
     localStorage.setItem(CHAVE_STORAGE, JSON.stringify(estado));
   } catch (e) {}
@@ -525,7 +589,7 @@ function contrachequeHtml(cargo, folha, ym) {
   var linhas = function (lista) {
     return lista
       .map(function (r) {
-        return "<tr><td>" + r.rubrica + "</td><td>" + moeda(r.valor) + "</td></tr>";
+        return "<tr><td>" + escaparHtml(r.rubrica) + "</td><td>" + moeda(r.valor) + "</td></tr>";
       })
       .join("");
   };
@@ -556,8 +620,8 @@ function composicaoHtml(folha) {
       .map(function (i) {
         var pct = Math.max(0, (i.valor / folha.bruto) * 100);
         return (
-          "<div class='barra-item " + i.classe + "'><div class='barra-rotulo'><span>" + i.nome + "</span><span>" +
-          pct.toFixed(1).replace(".", ",") + "%</span></div><div class='barra'><div style='width:" + Math.min(100, pct) + "%'></div></div></div>"
+          "<div class='barra-item " + i.classe + "'><div class='barra-rotulo'><span>" + escaparHtml(i.nome) + "</span><span>" +
+          pct.toFixed(1).replace(".", ",") + "%</span></div><div class='barra'><div data-largura='" + Math.min(100, pct) + "'></div></div></div>"
         );
       })
       .join("")
@@ -666,6 +730,10 @@ function renderizarDetalhe() {
       );
     }
   }
+
+  layout.querySelectorAll("[data-largura]").forEach(function (barra) {
+    barra.style.width = barra.dataset.largura + "%";
+  });
 
   var nota = document.getElementById("notaFolha");
   nota.hidden = !notas.length;
@@ -905,6 +973,20 @@ document.getElementById("restaurar").addEventListener("click", function () {
   atualizar();
 });
 
+document.getElementById("lembrarDados").addEventListener("change", function (e) {
+  e.stopPropagation();
+  definirLembrarDados(e.target.checked);
+  salvarEstado();
+});
+
+document.getElementById("apagarDados").addEventListener("click", function () {
+  apagarDadosSalvos();
+  estado = copiar(ESTADO_PADRAO);
+  estado.inicio = mesCorrente();
+  preencherFormulario();
+  atualizar();
+});
+
 document.querySelectorAll("[data-restaurar]").forEach(function (btn) {
   btn.addEventListener("click", function () {
     lerFormulario();
@@ -1069,6 +1151,7 @@ function atualizarResumos() {
 }
 
 montarOpcoes();
+document.getElementById("lembrarDados").checked = lembrarDados();
 estado = carregarEstado();
 preencherFormulario();
 atualizarBotaoSecoes();
