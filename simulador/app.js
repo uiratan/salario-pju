@@ -1,0 +1,474 @@
+// Interface do simulador. Depende de regras.js, calc.js e simular.js.
+
+var CHAVE_STORAGE = "simulador-pju-v1";
+
+var ESTADO_PADRAO = {
+  padraoTecnico: 13,
+  proximaProgressaoTecnico: "",
+  aqTitulo: "1",
+  aqTreinamento: "0.6",
+  limitarAoTeto: true,
+  funpresp: 8.5,
+  dependentes: 0,
+  pensaoTipo: "nenhuma",
+  pensaoQuantidade: 1,
+  pensaoValor: 0,
+  auxilioAlimentacao: REGRAS.auxilioAlimentacao,
+  descontos: [],
+  inicio: "2026-12",
+  posseAnalista: "2027-07",
+  horizonteAnos: 15,
+  extrasAtivo: true,
+  mesFerias: "1",
+  adiantar13: true,
+  adiantamentoInicial: "",
+  redutorFerias: true,
+  pensaoExtras: false,
+  preset: "lei15293",
+  reajustes: REGRAS.cenarios.lei15293.reajustes.slice(),
+  anualPercentual: 0,
+  anualAPartirDe: "2029-07",
+  correcaoPrevidencia: 0,
+  correcaoIr: 0,
+};
+
+var MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+var formatoMoeda = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+var form = document.getElementById("form");
+var graficos = {};
+var estado;
+var ultimoResultado;
+
+function copiar(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function moeda(valor) {
+  return formatoMoeda.format(valor);
+}
+
+function moedaComSinal(valor) {
+  return (valor > 0 ? "+" : "") + moeda(valor);
+}
+
+function rotuloMes(ym) {
+  return MESES[Number(ym.slice(5, 7)) - 1] + "/" + ym.slice(0, 4);
+}
+
+function carregarEstado() {
+  try {
+    var salvo = JSON.parse(localStorage.getItem(CHAVE_STORAGE));
+    if (salvo) return Object.assign(copiar(ESTADO_PADRAO), salvo);
+  } catch (e) {}
+  return copiar(ESTADO_PADRAO);
+}
+
+function salvarEstado() {
+  try {
+    localStorage.setItem(CHAVE_STORAGE, JSON.stringify(estado));
+  } catch (e) {}
+}
+
+// ---------- Formulário ----------
+
+function campo(nome) {
+  return form.elements[nome];
+}
+
+function preencherFormulario() {
+  Object.keys(estado).forEach(function (nome) {
+    var el = campo(nome);
+    if (!el || !el.tagName) return;
+    if (el.type === "checkbox") el.checked = !!estado[nome];
+    else el.value = estado[nome];
+  });
+  document.getElementById("preset").value = estado.preset;
+  renderizarLista("descontos");
+  renderizarLista("reajustes");
+  atualizarVisibilidade();
+}
+
+function lerLista(nome) {
+  var linhas = document.querySelectorAll("#" + nome + " .linha");
+  return Array.prototype.map.call(linhas, function (linha) {
+    var item = {};
+    linha.querySelectorAll("[data-campo]").forEach(function (input) {
+      item[input.dataset.campo] = input.type === "number" ? Number(input.value) : input.value;
+    });
+    return item;
+  });
+}
+
+function lerFormulario() {
+  Object.keys(ESTADO_PADRAO).forEach(function (nome) {
+    var el = campo(nome);
+    if (!el || !el.tagName) return;
+    if (el.type === "checkbox") estado[nome] = el.checked;
+    else if (el.type === "number") estado[nome] = el.value === "" ? "" : Number(el.value);
+    else estado[nome] = el.value;
+  });
+  estado.descontos = lerLista("descontos");
+  estado.reajustes = lerLista("reajustes");
+}
+
+var COLUNAS_LISTA = {
+  descontos: [
+    { campo: "nome", tipo: "text", rotulo: "Descrição" },
+    { campo: "valor", tipo: "number", rotulo: "Valor (R$)", step: "0.01" },
+    { campo: "ate", tipo: "month", rotulo: "Até" },
+  ],
+  reajustes: [
+    { campo: "data", tipo: "month", rotulo: "A partir de" },
+    { campo: "percentual", tipo: "number", rotulo: "%", step: "0.1" },
+  ],
+};
+
+function renderizarLista(nome) {
+  var container = document.getElementById(nome);
+  container.innerHTML = "";
+  estado[nome].forEach(function (item, indice) {
+    var linha = document.createElement("div");
+    linha.className = "linha";
+    COLUNAS_LISTA[nome].forEach(function (col) {
+      var input = document.createElement("input");
+      input.type = col.tipo;
+      input.dataset.campo = col.campo;
+      input.title = col.rotulo;
+      input.placeholder = col.tipo === "month" ? "AAAA-MM" : col.rotulo;
+      if (col.step) input.step = col.step;
+      input.value = item[col.campo] === undefined ? "" : item[col.campo];
+      linha.appendChild(input);
+    });
+    var remover = document.createElement("button");
+    remover.type = "button";
+    remover.className = "remover";
+    remover.textContent = "×";
+    remover.title = "Remover";
+    remover.addEventListener("click", function () {
+      lerFormulario();
+      estado[nome].splice(indice, 1);
+      if (nome === "reajustes") marcarPersonalizado();
+      renderizarLista(nome);
+      atualizar();
+    });
+    linha.appendChild(remover);
+    container.appendChild(linha);
+  });
+}
+
+function marcarPersonalizado() {
+  estado.preset = "personalizado";
+  document.getElementById("preset").value = "personalizado";
+}
+
+function atualizarVisibilidade() {
+  document.getElementById("campoProximaProgressao").hidden = Number(estado.padraoTecnico) >= PADRAO_MAXIMO;
+  document.getElementById("campoPensaoQuantidade").hidden = estado.pensaoTipo !== "sm";
+  document.getElementById("campoPensaoValor").hidden = estado.pensaoTipo !== "fixo";
+}
+
+function montarOpcoes() {
+  var selectPadrao = document.getElementById("padraoTecnico");
+  for (var p = 1; p <= PADRAO_MAXIMO; p++) {
+    selectPadrao.add(new Option(nomePadrao(p), p));
+  }
+  var preset = document.getElementById("preset");
+  Object.keys(REGRAS.cenarios).forEach(function (id) {
+    preset.add(new Option(REGRAS.cenarios[id].nome, id));
+  });
+  preset.add(new Option("Personalizado", "personalizado"));
+}
+
+// ---------- Simulação ----------
+
+function configuracao() {
+  return {
+    perfil: {
+      aqTitulo: Number(estado.aqTitulo),
+      aqTreinamento: Number(estado.aqTreinamento),
+      funpresp: estado.funpresp,
+      limitarAoTeto: estado.limitarAoTeto,
+      dependentes: estado.dependentes,
+      pensao: { tipo: estado.pensaoTipo, quantidade: estado.pensaoQuantidade, valor: estado.pensaoValor },
+      auxilioAlimentacao: estado.auxilioAlimentacao,
+      descontosFixos: estado.descontos,
+    },
+    cenario: {
+      reajustes: estado.reajustes,
+      reajusteAnual: { percentual: estado.anualPercentual, aPartirDe: estado.anualAPartirDe },
+    },
+    inicio: estado.inicio,
+    horizonteAnos: estado.horizonteAnos,
+    padraoTecnico: Number(estado.padraoTecnico),
+    proximaProgressaoTecnico: estado.proximaProgressaoTecnico,
+    posseAnalista: estado.posseAnalista,
+    correcoes: { previdencia: estado.correcaoPrevidencia, ir: estado.correcaoIr },
+    extras: {
+      ativo: estado.extrasAtivo,
+      mesFerias: Number(estado.mesFerias),
+      adiantar13: estado.adiantar13,
+      adiantamentoInicial: estado.adiantamentoInicial,
+      redutorFerias: estado.redutorFerias,
+      pensaoExtras: estado.pensaoExtras,
+    },
+  };
+}
+
+function mesValido(ym) {
+  return /^\d{4}-\d{2}$/.test(ym || "");
+}
+
+var temporizador;
+function atualizar() {
+  clearTimeout(temporizador);
+  temporizador = setTimeout(function () {
+    lerFormulario();
+    salvarEstado();
+    atualizarVisibilidade();
+    if (!mesValido(estado.inicio) || !(estado.horizonteAnos > 0)) return;
+    if (estado.posseAnalista && !mesValido(estado.posseAnalista)) return;
+    ultimoResultado = simular(configuracao());
+    renderizarResultados(ultimoResultado);
+  }, 150);
+}
+
+// ---------- Resultados ----------
+
+function card(titulo, valor, detalhe, classe) {
+  return (
+    '<div class="card ' + (classe || "") + '"><span>' + titulo + "</span><strong>" + valor + "</strong>" +
+    (detalhe ? "<small>" + detalhe + "</small>" : "") + "</div>"
+  );
+}
+
+function renderizarCards(meses) {
+  var primeiro = meses[0];
+  var ultimo = meses[meses.length - 1];
+  var posse = meses.filter(function (m) { return m.empossado; })[0];
+  var topo = meses.filter(function (m) { return m.empossado && m.analista.padrao === PADRAO_MAXIMO; })[0];
+  var html = card(
+    "Líquido TJTI em " + rotuloMes(primeiro.ym),
+    "R$ " + moeda(primeiro.tecnico.liquido),
+    nomePadrao(primeiro.tecnico.padrao) + ", bruto R$ " + moeda(primeiro.tecnico.bruto)
+  );
+  if (posse) {
+    html += card(
+      "Líquido AJTI na posse (" + rotuloMes(posse.ym) + ")",
+      "R$ " + moeda(posse.analista.liquido),
+      moedaComSinal(posse.diferencaMensal) + " por mês em relação ao TJTI",
+      posse.diferencaMensal >= 0 ? "positivo" : "negativo"
+    );
+  } else {
+    html += card("Posse em AJTI", "fora do horizonte", "Ajuste a data de posse ou o horizonte");
+  }
+  html += card(
+    "Diferença mensal em " + rotuloMes(ultimo.ym),
+    moedaComSinal(ultimo.diferencaMensal),
+    "TJTI " + nomePadrao(ultimo.tecnico.padrao) + " R$ " + moeda(ultimo.tecnico.liquido) +
+      " x AJTI " + nomePadrao(ultimo.analista.padrao) + " R$ " + moeda(ultimo.analista.liquido),
+    ultimo.diferencaMensal >= 0 ? "positivo" : "negativo"
+  );
+  html += card(
+    "Ganho líquido acumulado",
+    "R$ " + moeda(ultimo.acumulado),
+    "da posse até " + rotuloMes(ultimo.ym) + (estado.extrasAtivo ? ", com 13º e férias" : "") + (topo ? "; AJTI chega ao C13 em " + rotuloMes(topo.ym) : ""),
+    ultimo.acumulado >= 0 ? "positivo" : "negativo"
+  );
+  document.getElementById("cards").innerHTML = html;
+}
+
+function renderizarTabela(resumo) {
+  var cab =
+    "<thead><tr><th rowspan='2'>Ano</th><th colspan='4'>TJTI (último mês)</th><th colspan='4'>AJTI (último mês)</th>" +
+    "<th rowspan='2'>Dif. mensal</th><th colspan='2'>13º + férias</th><th colspan='2'>Líquido no ano</th><th rowspan='2'>Dif. no ano</th><th rowspan='2'>Acumulado</th></tr>" +
+    "<tr><th>Padrão</th><th>Bruto</th><th>Descontos</th><th>Líquido</th><th>Padrão</th><th>Bruto</th><th>Descontos</th><th>Líquido</th>" +
+    "<th>TJTI</th><th>AJTI</th><th>TJTI</th><th>AJTI</th></tr></thead>";
+  var corpo = resumo
+    .map(function (l) {
+      var t = l.ultimo.tecnico;
+      var a = l.ultimo.analista;
+      var rotuloAnalista = l.ultimo.empossado ? nomePadrao(a.padrao) : "—";
+      return (
+        "<tr><td>" + l.ano + (l.meses < 12 ? " <small>(" + l.meses + " m)</small>" : "") + "</td>" +
+        "<td>" + nomePadrao(t.padrao) + "</td><td>" + moeda(t.bruto) + "</td><td>" + moeda(t.descontos) + "</td><td>" + moeda(t.liquido) + "</td>" +
+        "<td>" + rotuloAnalista + "</td><td>" + moeda(a.bruto) + "</td><td>" + moeda(a.descontos) + "</td><td>" + moeda(a.liquido) + "</td>" +
+        "<td class='" + classeSinal(l.ultimo.diferencaMensal) + "'>" + moedaComSinal(l.ultimo.diferencaMensal) + "</td>" +
+        "<td>" + moeda(l.extrasTecnico) + "</td><td>" + moeda(l.extrasAnalista) + "</td>" +
+        "<td>" + moeda(l.liquidoTecnico) + "</td><td>" + moeda(l.liquidoAnalista) + "</td>" +
+        "<td class='" + classeSinal(l.diferenca) + "'>" + moedaComSinal(l.diferenca) + "</td>" +
+        "<td class='" + classeSinal(l.acumulado) + "'>" + moedaComSinal(l.acumulado) + "</td></tr>"
+      );
+    })
+    .join("");
+  document.getElementById("tabelaAnual").innerHTML = cab + "<tbody>" + corpo + "</tbody>";
+}
+
+function classeSinal(valor) {
+  return valor > 0 ? "positivo" : valor < 0 ? "negativo" : "";
+}
+
+function opcoesGrafico(titulo) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: "index", intersect: false },
+    elements: { point: { radius: 0 } },
+    plugins: {
+      title: { display: true, text: titulo },
+      tooltip: {
+        callbacks: {
+          label: function (ctx) {
+            return ctx.dataset.label + ": R$ " + moeda(ctx.parsed.y);
+          },
+        },
+      },
+    },
+    scales: {
+      x: { ticks: { maxTicksLimit: 16 } },
+      y: {
+        ticks: {
+          callback: function (valor) {
+            return "R$ " + formatoMoeda.format(valor).replace(/,00$/, "");
+          },
+        },
+      },
+    },
+  };
+}
+
+function desenharGrafico(id, titulo, labels, datasets) {
+  if (graficos[id]) {
+    graficos[id].data.labels = labels;
+    graficos[id].data.datasets = datasets;
+    graficos[id].update("none");
+    return;
+  }
+  graficos[id] = new Chart(document.getElementById(id), {
+    type: "line",
+    data: { labels: labels, datasets: datasets },
+    options: opcoesGrafico(titulo),
+  });
+}
+
+function renderizarGraficos(meses) {
+  if (typeof Chart === "undefined") {
+    document.getElementById("semGrafico").hidden = false;
+    document.querySelector(".graficos").hidden = true;
+    return;
+  }
+  var labels = meses.map(function (m) { return rotuloMes(m.ym); });
+  desenharGrafico("graficoLiquido", "Líquido mensal", labels, [
+    { label: "TJTI", data: meses.map(function (m) { return m.tecnico.liquido; }), borderColor: "#2f6fb0", backgroundColor: "#2f6fb0", stepped: true },
+    { label: "AJTI", data: meses.map(function (m) { return m.analista.liquido; }), borderColor: "#d0782a", backgroundColor: "#d0782a", stepped: true },
+  ]);
+  desenharGrafico("graficoAcumulado", "Ganho líquido acumulado (AJTI − TJTI)", labels, [
+    { label: "Acumulado", data: meses.map(function (m) { return m.acumulado; }), borderColor: "#2e8b57", backgroundColor: "rgba(46,139,87,0.15)", fill: true },
+  ]);
+}
+
+function renderizarSeletorMes(meses) {
+  var select = document.getElementById("mesDetalhe");
+  var anterior = select.value;
+  select.innerHTML = "";
+  meses.forEach(function (m) {
+    var extras = m.folhas.tecnico
+      .filter(function (f) { return f.tipo !== "mensal"; })
+      .map(function (f) { return f.tipo === "13" ? "13º" : "férias"; });
+    select.add(new Option(rotuloMes(m.ym) + (extras.length ? " (+ " + extras.join(" e ") + ")" : ""), m.ym));
+  });
+  var existe = meses.some(function (m) { return m.ym === anterior; });
+  var posse = meses.filter(function (m) { return m.empossado; })[0];
+  select.value = existe ? anterior : (posse || meses[0]).ym;
+}
+
+var NOMES_FOLHA = { mensal: "Folha mensal", "13": "Folha do 13º", ferias: "Folha de férias" };
+
+function tabelaFolha(folha) {
+  var linhas = function (lista) {
+    return lista
+      .map(function (r) {
+        return "<tr><td>" + r.rubrica + "</td><td>" + moeda(r.valor) + "</td></tr>";
+      })
+      .join("");
+  };
+  return (
+    "<h4>" + NOMES_FOLHA[folha.tipo] + "</h4><table>" +
+    "<tr class='grupo'><th colspan='2'>Créditos</th></tr>" + linhas(folha.creditos) +
+    "<tr class='grupo'><th colspan='2'>Débitos</th></tr>" + linhas(folha.debitos) +
+    "<tr class='total'><td>Bruto</td><td>" + moeda(folha.bruto) + "</td></tr>" +
+    "<tr class='total'><td>Descontos</td><td>" + moeda(folha.descontos) + "</td></tr>" +
+    "<tr class='total liquido'><td>Líquido</td><td>" + moeda(folha.liquido) + "</td></tr></table>"
+  );
+}
+
+function colunaContracheque(titulo, folhas, liquidoTotal) {
+  var html = "<div class='contracheque'><h3>" + titulo + " " + nomePadrao(folhas[folhas.length - 1].padrao) + "</h3>";
+  html += folhas.map(tabelaFolha).join("");
+  if (folhas.length > 1) {
+    html += "<table><tr class='total liquido'><td>Líquido total no mês</td><td>" + moeda(liquidoTotal) + "</td></tr></table>";
+  }
+  return html + "</div>";
+}
+
+function renderizarDetalhe() {
+  if (!ultimoResultado) return;
+  var ym = document.getElementById("mesDetalhe").value;
+  var m = ultimoResultado.meses.filter(function (x) { return x.ym === ym; })[0];
+  if (!m) return;
+  var html = colunaContracheque(REGRAS.nomesCargo.tecnico, m.folhas.tecnico, m.liquidoTotal.tecnico);
+  html += m.empossado
+    ? colunaContracheque(REGRAS.nomesCargo.analista, m.folhas.analista, m.liquidoTotal.analista)
+    : "<div class='contracheque vazio'>Ainda sem posse em AJTI neste mês.</div>";
+  document.getElementById("detalhe").innerHTML = html;
+}
+
+function renderizarResultados(resultado) {
+  renderizarCards(resultado.meses);
+  renderizarTabela(resultado.resumoAnual);
+  renderizarGraficos(resultado.meses);
+  renderizarSeletorMes(resultado.meses);
+  renderizarDetalhe();
+}
+
+// ---------- Eventos ----------
+
+form.addEventListener("input", function (e) {
+  if (e.target.closest("#reajustes")) marcarPersonalizado();
+  atualizar();
+});
+form.addEventListener("change", atualizar);
+
+document.getElementById("preset").addEventListener("change", function (e) {
+  if (e.target.value === "personalizado") return;
+  lerFormulario();
+  estado.preset = e.target.value;
+  estado.reajustes = copiar(REGRAS.cenarios[e.target.value].reajustes);
+  renderizarLista("reajustes");
+  atualizar();
+});
+
+document.getElementById("addDesconto").addEventListener("click", function () {
+  lerFormulario();
+  estado.descontos.push({ nome: "", valor: 0, ate: "" });
+  renderizarLista("descontos");
+});
+
+document.getElementById("addReajuste").addEventListener("click", function () {
+  lerFormulario();
+  estado.reajustes.push({ data: "", percentual: 0 });
+  marcarPersonalizado();
+  renderizarLista("reajustes");
+});
+
+document.getElementById("restaurar").addEventListener("click", function () {
+  estado = copiar(ESTADO_PADRAO);
+  preencherFormulario();
+  atualizar();
+});
+
+document.getElementById("mesDetalhe").addEventListener("change", renderizarDetalhe);
+
+montarOpcoes();
+estado = carregarEstado();
+preencherFormulario();
+atualizar();

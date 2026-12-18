@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulador salarial TJTI x AJTI</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+<body>
+  <header>
+    <h1>Simulador salarial TJTI x AJTI</h1>
+    <p>Poder Judiciário da União, Lei 11.416/2006. Valores mensais em R$, calculados mês a mês.</p>
+  </header>
+
+  <main>
+    <form id="form" autocomplete="off">
+      <fieldset>
+        <legend>Perfil</legend>
+        <label>Padrão atual como TJTI
+          <select name="padraoTecnico" id="padraoTecnico"></select>
+        </label>
+        <label id="campoProximaProgressao">Próxima progressão como TJTI
+          <input type="month" name="proximaProgressaoTecnico" placeholder="AAAA-MM">
+        </label>
+        <label>AQ de título (múltiplos do VR)
+          <select name="aqTitulo">
+            <option value="0">Nenhum</option>
+            <option value="1">1 especialização / 2ª graduação (1,0)</option>
+            <option value="1.5">Especialização + certificação (1,5)</option>
+            <option value="2">2 especializações (2,0)</option>
+            <option value="3.5">Mestrado (3,5)</option>
+            <option value="5">Doutorado (5,0)</option>
+          </select>
+        </label>
+        <label>AQ de treinamento
+          <select name="aqTreinamento">
+            <option value="0">Nenhum</option>
+            <option value="0.2">120 h (0,2)</option>
+            <option value="0.4">240 h (0,4)</option>
+            <option value="0.6">360 h (0,6)</option>
+          </select>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="limitarAoTeto"> RPPS limitado ao teto do RGPS (ingresso após 2013)
+        </label>
+        <label>Alíquota Funpresp-Jud (%)
+          <input type="number" name="funpresp" min="0" max="8.5" step="0.5">
+        </label>
+        <label>Dependentes para IR
+          <input type="number" name="dependentes" min="0" step="1">
+        </label>
+        <label>Pensão alimentícia
+          <select name="pensaoTipo">
+            <option value="nenhuma">Nenhuma</option>
+            <option value="sm">Em salários mínimos</option>
+            <option value="fixo">Valor fixo</option>
+          </select>
+        </label>
+        <label id="campoPensaoQuantidade">Quantidade de salários mínimos
+          <input type="number" name="pensaoQuantidade" min="0" step="0.1">
+        </label>
+        <label id="campoPensaoValor">Valor da pensão (R$)
+          <input type="number" name="pensaoValor" min="0" step="0.01">
+        </label>
+        <label>Auxílio-alimentação (R$)
+          <input type="number" name="auxilioAlimentacao" min="0" step="0.01">
+        </label>
+
+        <h3>Descontos fixos</h3>
+        <p class="dica">Empréstimos, plano de saúde etc. Deixe "até" vazio se não tiver fim.</p>
+        <div id="descontos"></div>
+        <button type="button" id="addDesconto">+ desconto</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Comparação</legend>
+        <label>Início da simulação
+          <input type="month" name="inicio" placeholder="AAAA-MM">
+        </label>
+        <label>Posse em AJTI
+          <input type="month" name="posseAnalista" placeholder="AAAA-MM">
+        </label>
+        <label>Horizonte (anos)
+          <input type="number" name="horizonteAnos" min="1" max="40" step="1">
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Férias e 13º</legend>
+        <label class="check">
+          <input type="checkbox" name="extrasAtivo"> Incluir férias e 13º
+        </label>
+        <label>Mês das férias
+          <select name="mesFerias">
+            <option value="1">Janeiro</option>
+            <option value="2">Fevereiro</option>
+            <option value="3">Março</option>
+            <option value="4">Abril</option>
+            <option value="5">Maio</option>
+            <option value="6">Junho</option>
+            <option value="7">Julho</option>
+            <option value="8">Agosto</option>
+            <option value="9">Setembro</option>
+            <option value="10">Outubro</option>
+            <option value="11">Novembro</option>
+            <option value="12">Dezembro</option>
+          </select>
+        </label>
+        <p class="dica">A folha de férias (1/3 e adiantamento do 13º) sai no mês anterior às férias.</p>
+        <label class="check">
+          <input type="checkbox" name="adiantar13"> Receber metade do 13º junto com as férias
+        </label>
+        <label>Adiantamento do 13º já recebido no ano inicial (R$)
+          <input type="number" name="adiantamentoInicial" min="0" step="0.01" placeholder="estimar">
+        </label>
+        <p class="dica">Vazio: estima como metade do 13º. Para o valor exato, veja a rubrica de adiantamento na sua última folha de férias.</p>
+        <label class="check">
+          <input type="checkbox" name="redutorFerias"> Aplicar o redutor da Lei 15.270 no IR das férias
+        </label>
+        <p class="dica">A lei não deixa claro se o redutor vale para férias. Confira na próxima folha de férias.</p>
+        <label class="check">
+          <input type="checkbox" name="pensaoExtras"> Pensão incide sobre 13º e férias
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Cenário de reajuste</legend>
+        <label>Preset
+          <select id="preset"></select>
+        </label>
+        <div id="reajustes"></div>
+        <button type="button" id="addReajuste">+ reajuste</button>
+
+        <h3>Reajuste anual hipotético</h3>
+        <label>Percentual ao ano (%)
+          <input type="number" name="anualPercentual" min="0" step="0.1">
+        </label>
+        <label>A partir de
+          <input type="month" name="anualAPartirDe" placeholder="AAAA-MM">
+        </label>
+
+        <h3>Correção anual dos parâmetros (a partir de 2027)</h3>
+        <label>Salário mínimo, teto do RGPS e faixas do RPPS (%)
+          <input type="number" name="correcaoPrevidencia" min="0" step="0.1">
+        </label>
+        <label>Tabela do IR (%)
+          <input type="number" name="correcaoIr" min="0" step="0.1">
+        </label>
+      </fieldset>
+
+      <button type="button" id="restaurar" class="secundario">Restaurar valores padrão</button>
+    </form>
+
+    <section id="resultados">
+      <div id="cards" class="cards"></div>
+
+      <div class="graficos">
+        <div class="grafico"><canvas id="graficoLiquido"></canvas></div>
+        <div class="grafico"><canvas id="graficoAcumulado"></canvas></div>
+      </div>
+      <p id="semGrafico" class="aviso" hidden>Não foi possível carregar o Chart.js (precisa de internet). A tabela e o detalhe continuam funcionando.</p>
+
+      <h2>Resumo anual</h2>
+      <p class="dica">Bruto, descontos e líquido do salário mensal do último mês simulado de cada ano. As colunas de 13º + férias e de líquido no ano somam todos os meses do ano, já incluindo 13º e férias.</p>
+      <div class="tabela-rolagem"><table id="tabelaAnual"></table></div>
+
+      <h2>Contracheque de um mês</h2>
+      <label>Mês <select id="mesDetalhe"></select></label>
+      <div id="detalhe" class="detalhe"></div>
+
+      <h2>Premissas</h2>
+      <ul class="premissas">
+        <li>Os valores de 07/2026 vêm da Lei 15.293/2025. Os reajustes seguintes são aplicados em cascata sobre o VB e a CJ-1; o VR do AQ, que é 6,5% da CJ-1, acompanha.</li>
+        <li>O AQ é pessoal e continua após a posse em AJTI.</li>
+        <li>A posse em AJTI não interrompe o vínculo, então o regime previdenciário continua o mesmo.</li>
+        <li>A progressão é automática a cada 12 meses, inclusive no estágio probatório. A promoção de classe assume que o curso de aperfeiçoamento foi feito.</li>
+        <li>Antes da posse, a linha de AJTI é igual à de TJTI, então o ganho acumulado só conta a partir da posse.</li>
+        <li>O 13º sai no início de dezembro e é igual à remuneração de dezembro (sem o auxílio), com IR exclusivo na fonte e sem dedução da pensão. O adiantamento recebido nas férias é devolvido nessa folha.</li>
+        <li>A folha de férias sai no mês anterior às férias: 1/3 da remuneração do mês das férias, sem RPPS nem Funpresp, com IR calculado à parte, e metade do 13º como adiantamento.</li>
+        <li>No ano da posse, o 13º e as férias usam a remuneração do cargo em que você estiver no mês do cálculo, sem proporcionalidade, e as férias continuam todo ano.</li>
+        <li>O acumulado e o líquido no ano incluem 13º e férias. O gráfico de líquido mensal mostra só o salário regular.</li>
+        <li>A margem consignável não é calculada.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script src="regras.js"></script>
+  <script src="calc.js"></script>
+  <script src="simular.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
